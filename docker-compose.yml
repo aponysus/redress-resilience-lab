@@ -1,0 +1,56 @@
+name: rrlab
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: rrlab
+      POSTGRES_PASSWORD: rrlab
+      POSTGRES_DB: rrlab
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rrlab"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  downstream-sim:
+    build: .
+    command: uvicorn rrlab.downstream_sim.main:app --host 0.0.0.0 --port 8082
+    env_file: .env
+    ports:
+      - "8082:8082"
+
+  proxy-api:
+    build: .
+    command: uvicorn rrlab.proxy_api.main:app --host 0.0.0.0 --port 8081
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+
+  dispatcher-api:
+    build: .
+    command: uvicorn rrlab.dispatcher_api.main:app --host 0.0.0.0 --port 8080
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+
+  worker:
+    build: .
+    command: python -m rrlab.worker.main
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
