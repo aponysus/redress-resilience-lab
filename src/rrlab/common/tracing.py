@@ -15,14 +15,14 @@ def build_service_name(prefix: str, service_name: str) -> str:
     return f"{prefix}.{service_name}" if prefix else service_name
 
 
-def configure_tracing(service_name: str, otlp_endpoint: str) -> None:
+def configure_tracing(service_name: str, otlp_endpoint: str, insecure: bool) -> None:
     global _tracing_configured
     if _tracing_configured:
         return
 
     resource = Resource.create({"service.name": service_name})
     provider = TracerProvider(resource=resource)
-    exporter = OTLPSpanExporter(endpoint=otlp_endpoint, insecure=True)
+    exporter = OTLPSpanExporter(endpoint=otlp_endpoint, insecure=insecure)
     provider.add_span_processor(BatchSpanProcessor(exporter))
     trace.set_tracer_provider(provider)
     _tracing_configured = True

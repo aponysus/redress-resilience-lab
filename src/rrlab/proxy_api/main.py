@@ -19,6 +19,7 @@ configure_logging(SERVICE_NAME, settings.log_level)
 configure_tracing(
     build_service_name(settings.service_name_prefix, SERVICE_NAME),
     settings.otel_exporter_otlp_endpoint,
+    settings.otel_exporter_otlp_insecure,
 )
 instrument_httpx()
 

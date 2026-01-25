@@ -9,7 +9,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     postgres_dsn: str = "postgresql+psycopg://rrlab:rrlab@postgres:5432/rrlab"
     downstream_base_url: str = "http://downstream-sim:8082"
-    otel_exporter_otlp_endpoint: str = "http://otel-collector:4317"
+    otel_exporter_otlp_endpoint: str = "otel-collector:4317"
+    otel_exporter_otlp_insecure: bool = True
     service_name_prefix: str = "rrlab"
 
 

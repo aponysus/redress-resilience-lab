@@ -26,6 +26,7 @@ def main() -> None:
     configure_tracing(
         build_service_name(settings.service_name_prefix, SERVICE_NAME),
         settings.otel_exporter_otlp_endpoint,
+        settings.otel_exporter_otlp_insecure,
     )
 
     signal.signal(signal.SIGTERM, _handle_signal)
