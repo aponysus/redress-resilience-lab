@@ -1,0 +1,24 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: proxy-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["proxy-api:8081"]
+
+  - job_name: dispatcher-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["dispatcher-api:8080"]
+
+  - job_name: downstream-sim
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["downstream-sim:8082"]
+
+  - job_name: worker
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["worker:9100"]

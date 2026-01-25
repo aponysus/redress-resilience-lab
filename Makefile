@@ -1,7 +1,10 @@
-.PHONY: up down logs ps lint format test
+.PHONY: up up\:obs down logs ps lint format test
 
 up:
 	docker compose up --build -d
+
+up\:obs:
+	docker compose --profile obs up --build -d
 
 down:
 	docker compose down -v

@@ -3,9 +3,14 @@ import signal
 import time
 
 from rrlab.common.config import load_settings
+from rrlab.common.logging import configure_logging
+from rrlab.common.metrics import start_metrics_server
+from rrlab.common.tracing import build_service_name, configure_tracing
 
 logger = logging.getLogger(__name__)
 
+SERVICE_NAME = "worker"
+METRICS_PORT = 9100
 shutdown_requested = False
 
 
@@ -17,11 +22,17 @@ def _handle_signal(signum: int, _frame: object | None) -> None:
 
 def main() -> None:
     settings = load_settings()
-    logging.basicConfig(level=settings.log_level)
+    configure_logging(SERVICE_NAME, settings.log_level)
+    configure_tracing(
+        build_service_name(settings.service_name_prefix, SERVICE_NAME),
+        settings.otel_exporter_otlp_endpoint,
+    )
 
     signal.signal(signal.SIGTERM, _handle_signal)
     signal.signal(signal.SIGINT, _handle_signal)
 
+    start_metrics_server(METRICS_PORT)
+    logger.info("metrics server started", extra={"port": METRICS_PORT})
     logger.info("worker started")
     while not shutdown_requested:
         time.sleep(1)

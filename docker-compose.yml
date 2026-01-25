@@ -51,6 +51,46 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    expose:
+      - "9100"
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    profiles: ["obs"]
+    command: --config.file=/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/local/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    profiles: ["obs"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./infra/local/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./infra/local/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./infra/local/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    profiles: ["obs"]
+    command: ["-config.file=/etc/tempo/tempo.yml"]
+    ports:
+      - "3200:3200"
+    volumes:
+      - ./infra/local/tempo.yml:/etc/tempo/tempo.yml:ro
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.109.0
+    profiles: ["obs"]
+    command: ["--config=/etc/otel-collector.yml"]
+    volumes:
+      - ./infra/local/otel-collector.yml:/etc/otel-collector.yml:ro
 
 volumes:
   pgdata:
