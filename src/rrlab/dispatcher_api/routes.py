@@ -1,0 +1,114 @@
+from datetime import datetime
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
+
+from rrlab.dispatcher_api import repo
+from rrlab.dispatcher_api.db import get_session
+
+router = APIRouter()
+SessionDep = Annotated[Session, Depends(get_session)]
+
+
+class EventCreateRequest(BaseModel):
+    source: str
+    destination: str = "default"
+    payload: dict[str, Any] = Field(default_factory=dict)
+    headers: dict[str, str] | None = None
+
+
+class EventCreateResponse(BaseModel):
+    id: UUID
+    status: str
+
+
+class EventResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    destination_id: UUID
+    source: str
+    payload: dict[str, Any]
+    headers: dict[str, str]
+    status: str
+    created_at: datetime
+    updated_at: datetime
+    available_at: datetime
+    next_attempt_at: datetime | None
+    attempt_count: int
+    last_attempt_at: datetime | None
+    last_error_class: str | None
+    last_error_summary: str | None
+    terminal_stop_reason: str | None
+    lease_owner: str | None
+    lease_expires_at: datetime | None
+
+
+class DestinationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    url: str
+    created_at: datetime
+
+
+class DestinationCreateRequest(BaseModel):
+    name: str
+    url: str
+
+
+@router.post("/events", response_model=EventCreateResponse)
+def create_event(
+    request: EventCreateRequest,
+    session: SessionDep,
+) -> EventCreateResponse:
+    destination = _resolve_destination(session, request.destination)
+    event = repo.create_event(
+        session,
+        destination=destination,
+        source=request.source,
+        payload=request.payload,
+        headers=request.headers,
+    )
+    return EventCreateResponse(id=event.id, status=event.status)
+
+
+@router.get("/events/{event_id}", response_model=EventResponse)
+def get_event(event_id: UUID, session: SessionDep) -> EventResponse:
+    event = repo.get_event(session, event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="event not found")
+    return EventResponse.model_validate(event)
+
+
+@router.get("/destinations", response_model=list[DestinationResponse])
+def list_destinations(session: SessionDep) -> list[DestinationResponse]:
+    repo.get_or_create_default_destination(session)
+    destinations = repo.list_destinations(session)
+    return [DestinationResponse.model_validate(dest) for dest in destinations]
+
+
+@router.post("/destinations", response_model=DestinationResponse)
+def create_destination(
+    request: DestinationCreateRequest,
+    session: SessionDep,
+) -> DestinationResponse:
+    existing = repo.get_destination_by_name(session, request.name)
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="destination already exists")
+    destination = repo.create_destination(session, name=request.name, url=request.url)
+    return DestinationResponse.model_validate(destination)
+
+
+def _resolve_destination(session: Session, name: str):
+    if name == repo.DEFAULT_DESTINATION_NAME:
+        return repo.get_or_create_default_destination(session)
+
+    destination = repo.get_destination_by_name(session, name)
+    if destination is None:
+        raise HTTPException(status_code=404, detail="destination not found")
+    return destination

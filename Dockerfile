@@ -8,7 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN pip install --no-cache-dir uv
 
-COPY pyproject.toml uv.lock README.md /app/
+COPY pyproject.toml uv.lock README.md alembic.ini /app/
+COPY migrations /app/migrations
 COPY src /app/src
 
 RUN uv sync --frozen

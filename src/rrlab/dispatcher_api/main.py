@@ -10,6 +10,7 @@ from rrlab.common.tracing import (
     instrument_fastapi,
     instrument_httpx,
 )
+from rrlab.dispatcher_api.routes import router as dispatcher_router
 
 SERVICE_NAME = "dispatcher-api"
 
@@ -25,6 +26,7 @@ instrument_httpx()
 app = FastAPI(title="RRLab Dispatcher API", version=__version__)
 instrument_fastapi(app)
 mount_metrics(app, SERVICE_NAME)
+app.include_router(dispatcher_router)
 
 
 @app.get("/")
