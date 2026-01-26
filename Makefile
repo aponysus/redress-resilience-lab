@@ -1,4 +1,4 @@
-.PHONY: up up\:obs down logs ps lint format test m05-defer-crashproof
+.PHONY: up up\:obs down logs ps lint format test m05-defer-crashproof demo
 
 up:
 	docker compose up --build -d
@@ -27,3 +27,9 @@ test:
 m05-defer-crashproof:
 	docker compose up -d --build worker
 	./scripts/m05_defer_crashproof.sh
+
+demo:
+	uv run rrlab demo $(if $(NAME),$(NAME),$(word 2,$(MAKECMDGOALS)))
+
+%:
+	@:

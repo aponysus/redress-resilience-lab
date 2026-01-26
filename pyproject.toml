@@ -27,6 +27,9 @@ dependencies = [
   "pre-commit",
 ]
 
+[project.scripts]
+rrlab = "rrlab.scenario.cli:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
