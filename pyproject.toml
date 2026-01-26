@@ -24,6 +24,7 @@ dependencies = [
   "pytest-asyncio",
   "ruff",
   "mypy",
+  "pre-commit",
 ]
 
 [build-system]

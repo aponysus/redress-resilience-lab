@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str = "otel-collector:4317"
     otel_exporter_otlp_insecure: bool = True
     service_name_prefix: str = "rrlab"
+    breaker_failure_threshold: int = 5
+    breaker_window_s: float = 60.0
+    breaker_recovery_timeout_s: float = 30.0
 
 
 @lru_cache

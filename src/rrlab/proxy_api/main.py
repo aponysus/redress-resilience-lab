@@ -1,4 +1,3 @@
-import httpx
 from fastapi import FastAPI
 
 from rrlab import __version__
@@ -11,6 +10,7 @@ from rrlab.common.tracing import (
     instrument_fastapi,
     instrument_httpx,
 )
+from rrlab.proxy_api.routes import router as proxy_router
 
 SERVICE_NAME = "proxy-api"
 
@@ -26,6 +26,7 @@ instrument_httpx()
 app = FastAPI(title="RRLab Proxy API", version=__version__)
 instrument_fastapi(app)
 mount_metrics(app, SERVICE_NAME)
+app.include_router(proxy_router)
 
 
 @app.get("/")
@@ -36,14 +37,3 @@ def root() -> dict[str, str]:
 @app.get("/health")
 def health() -> dict[str, object]:
     return {"ok": True, "service": SERVICE_NAME}
-
-
-@app.get("/debug/trace")
-async def debug_trace() -> dict[str, object]:
-    async with httpx.AsyncClient() as client:
-        response = await client.get(f"{settings.downstream_base_url}/health")
-    return {
-        "ok": True,
-        "downstream_status": response.status_code,
-        "downstream_body": response.json(),
-    }

@@ -20,8 +20,6 @@ def configure_logging(service_name: str, log_level: str) -> None:
     root = logging.getLogger()
     for handler in root.handlers:
         handler.filters = [
-            existing
-            for existing in handler.filters
-            if not isinstance(existing, ServiceNameFilter)
+            existing for existing in handler.filters if not isinstance(existing, ServiceNameFilter)
         ]
         handler.addFilter(ServiceNameFilter(service_name))

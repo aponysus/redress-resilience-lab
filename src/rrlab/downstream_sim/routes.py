@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from typing import Any
 
-from fastapi import APIRouter, Body, Response
+from fastapi import APIRouter, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from rrlab.downstream_sim.behavior import (
@@ -38,7 +38,7 @@ async def reset_profile_state() -> dict[str, Any]:
 
 
 @router.post("/work")
-async def work(payload: dict[str, Any] = Body(default_factory=dict)) -> Response:
+async def work(payload: dict[str, Any] | None = None) -> Response:
     del payload
     start = time.perf_counter()
     profile, _total_count, profile_count = await record_work_request()
