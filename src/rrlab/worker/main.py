@@ -20,10 +20,13 @@ from rrlab.common.tracing import (
     configure_tracing,
     instrument_httpx,
 )
+from rrlab.dispatcher_api import repo as dispatcher_repo
 from rrlab.dispatcher_api.db import db_session
 from rrlab.dispatcher_api.models import Event
 from rrlab.worker import (
-    deliver,
+    attempts as worker_attempts,
+)
+from rrlab.worker import (
     leasing,
     repo,
 )
@@ -157,12 +160,11 @@ def _process_event(
             return _STOP.is_set() and not attempt_in_flight
 
         def attempt() -> httpx.Response:
-            attempt_state.attempt_count += 1
-            attempt_state.last_attempt_at = leasing.utcnow()
-            return deliver.deliver_event(
+            return worker_attempts.run_delivery_attempt(
+                session,
                 event,
                 destination,
-                attempt_number=attempt_state.attempt_count,
+                attempt_state,
                 timeout_s=settings.worker_request_timeout_s,
             )
 
@@ -187,6 +189,7 @@ def _process_event(
 
 
 def _apply_outcome(session, event: Event, outcome, attempt_state: leasing.AttemptState) -> None:
+    _record_stop_reason(session, attempt_state, outcome)
     if outcome.ok:
         last_attempt_at = attempt_state.last_attempt_at or leasing.utcnow()
         repo.mark_delivered(
@@ -233,6 +236,18 @@ def _apply_outcome(session, event: Event, outcome, attempt_state: leasing.Attemp
             "attempt": attempt_state.attempt_count,
             "stop_reason": terminal_stop_reason,
         },
+    )
+
+
+def _record_stop_reason(session, attempt_state: leasing.AttemptState, outcome) -> None:
+    if attempt_state.attempt_id is None:
+        return
+    if outcome.stop_reason is None:
+        return
+    dispatcher_repo.update_attempt_stop_reason(
+        session,
+        attempt_id=attempt_state.attempt_id,
+        stop_reason=outcome.stop_reason.value,
     )
 
 

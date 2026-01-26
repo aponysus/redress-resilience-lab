@@ -89,3 +89,26 @@ class Event(Base):
         sa.DateTime(timezone=True),
         nullable=True,
     )
+
+
+class Attempt(Base):
+    __tablename__ = "attempts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        sa.ForeignKey("events.id"),
+        nullable=False,
+    )
+    attempt: Mapped[int] = mapped_column(sa.Integer(), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(sa.Integer(), nullable=True)
+    redress_event: Mapped[str | None] = mapped_column(sa.Text(), nullable=True)
+    error_class: Mapped[str | None] = mapped_column(sa.Text(), nullable=True)
+    stop_reason: Mapped[str | None] = mapped_column(sa.Text(), nullable=True)
+    cause: Mapped[str | None] = mapped_column(sa.Text(), nullable=True)
+    sleep_s: Mapped[float | None] = mapped_column(sa.Float(), nullable=True)
+    http_status: Mapped[int | None] = mapped_column(sa.Integer(), nullable=True)
+    exception_type: Mapped[str | None] = mapped_column(sa.Text(), nullable=True)
+    summary: Mapped[str | None] = mapped_column(sa.Text(), nullable=True)

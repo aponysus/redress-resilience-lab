@@ -61,6 +61,25 @@ class DestinationCreateRequest(BaseModel):
     url: str
 
 
+class AttemptResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    event_id: UUID
+    attempt: int
+    started_at: datetime
+    ended_at: datetime | None
+    duration_ms: int | None
+    redress_event: str | None
+    error_class: str | None
+    stop_reason: str | None
+    cause: str | None
+    sleep_s: float | None
+    http_status: int | None
+    exception_type: str | None
+    summary: str | None
+
+
 @router.post("/events", response_model=EventCreateResponse)
 def create_event(
     request: EventCreateRequest,
@@ -102,6 +121,30 @@ def create_destination(
         raise HTTPException(status_code=409, detail="destination already exists")
     destination = repo.create_destination(session, name=request.name, url=request.url)
     return DestinationResponse.model_validate(destination)
+
+
+@router.get("/events/{event_id}/attempts", response_model=list[AttemptResponse])
+def list_event_attempts(event_id: UUID, session: SessionDep) -> list[AttemptResponse]:
+    event = repo.get_event(session, event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="event not found")
+    attempts = repo.list_attempts(session, event_id)
+    return [AttemptResponse.model_validate(attempt) for attempt in attempts]
+
+
+@router.get("/events/{event_id}/timeline", response_model=list[AttemptResponse])
+def list_event_timeline(event_id: UUID, session: SessionDep) -> list[AttemptResponse]:
+    return list_event_attempts(event_id, session)
+
+
+@router.post("/events/{event_id}/requeue", response_model=EventResponse)
+def requeue_event(event_id: UUID, session: SessionDep) -> EventResponse:
+    event = repo.get_event(session, event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="event not found")
+    repo.delete_attempts(session, event_id)
+    repo.requeue_event(session, event)
+    return EventResponse.model_validate(event)
 
 
 def _resolve_destination(session: Session, name: str):
