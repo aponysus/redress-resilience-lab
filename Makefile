@@ -22,4 +22,4 @@ format:
 	uv run ruff format .
 
 test:
-	uv run pytest -q
+	uv run pytest -q -vv

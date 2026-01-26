@@ -20,6 +20,9 @@ def configure_tracing(service_name: str, otlp_endpoint: str, insecure: bool) -> 
     if _tracing_configured:
         return
 
+    if not otlp_endpoint.strip():
+        return
+
     resource = Resource.create({"service.name": service_name})
     provider = TracerProvider(resource=resource)
     exporter = OTLPSpanExporter(endpoint=otlp_endpoint, insecure=insecure)

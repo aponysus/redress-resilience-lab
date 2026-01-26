@@ -10,6 +10,7 @@ from rrlab.common.tracing import (
     instrument_fastapi,
     instrument_httpx,
 )
+from rrlab.downstream_sim.routes import router as downstream_router
 
 SERVICE_NAME = "downstream-sim"
 
@@ -25,13 +26,9 @@ instrument_httpx()
 app = FastAPI(title="RRLab Downstream Sim", version=__version__)
 instrument_fastapi(app)
 mount_metrics(app, SERVICE_NAME)
+app.include_router(downstream_router)
 
 
 @app.get("/")
 def root() -> dict[str, str]:
     return {"service": SERVICE_NAME, "version": __version__}
-
-
-@app.get("/health")
-def health() -> dict[str, object]:
-    return {"ok": True, "service": SERVICE_NAME}
