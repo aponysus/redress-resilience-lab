@@ -1,23 +1,56 @@
 import logging
+import os
 import signal
+import socket
+import threading
 import time
+
+import httpx
+from redress import StopReason
 
 from rrlab.common.config import load_settings
 from rrlab.common.logging import configure_logging
-from rrlab.common.metrics import start_metrics_server
-from rrlab.common.tracing import build_service_name, configure_tracing
+from rrlab.common.metrics import (
+    make_redress_log_hook,
+    make_redress_metric_hook,
+    start_metrics_server,
+)
+from rrlab.common.tracing import (
+    build_service_name,
+    configure_tracing,
+    instrument_httpx,
+)
+from rrlab.dispatcher_api.db import db_session
+from rrlab.dispatcher_api.models import Event
+from rrlab.worker import (
+    deliver,
+    leasing,
+    repo,
+)
+from rrlab.worker import (
+    metrics as worker_metrics,
+)
+from rrlab.worker import (
+    policy as worker_policy,
+)
 
 logger = logging.getLogger(__name__)
 
 SERVICE_NAME = "worker"
+OPERATION_NAME = "worker.deliver"
 METRICS_PORT = 9100
-shutdown_requested = False
+MAX_ERROR_SUMMARY_CHARS = 200
+_STOP = threading.Event()
 
 
 def _handle_signal(signum: int, _frame: object | None) -> None:
-    global shutdown_requested
     logger.info("worker shutdown signal received", extra={"signal": signum})
-    shutdown_requested = True
+    _STOP.set()
+
+
+def _build_worker_id() -> str:
+    hostname = socket.gethostname()
+    return f"{hostname}-{os.getpid()}"
 
 
 def main() -> None:
@@ -28,17 +61,210 @@ def main() -> None:
         settings.otel_exporter_otlp_endpoint,
         settings.otel_exporter_otlp_insecure,
     )
+    instrument_httpx()
 
     signal.signal(signal.SIGTERM, _handle_signal)
     signal.signal(signal.SIGINT, _handle_signal)
 
     start_metrics_server(METRICS_PORT)
     logger.info("metrics server started", extra={"port": METRICS_PORT})
-    logger.info("worker started")
-    while not shutdown_requested:
-        time.sleep(1)
+
+    policy = worker_policy.build_policy(settings)
+    worker_id = _build_worker_id()
+    metric_hook = make_redress_metric_hook(SERVICE_NAME)
+    log_hook = make_redress_log_hook(SERVICE_NAME)
+
+    logger.info("worker started", extra={"worker_id": worker_id})
+    while not _STOP.is_set():
+        now = leasing.utcnow()
+        with db_session() as session:
+            events = repo.claim_due_events(
+                session,
+                now=now,
+                batch_size=settings.worker_batch_size,
+                worker_id=worker_id,
+                lease_seconds=settings.worker_lease_seconds,
+            )
+            worker_metrics.update_queue_metrics(session, now)
+            event_ids = [event.id for event in events]
+
+        if not event_ids:
+            time.sleep(settings.worker_poll_interval_s)
+            continue
+
+        for event_id in event_ids:
+            try:
+                _process_event(
+                    event_id,
+                    worker_id,
+                    settings,
+                    policy,
+                    metric_hook,
+                    log_hook,
+                )
+            except Exception:
+                logger.exception(
+                    "worker failed to process event",
+                    extra={"event_id": str(event_id)},
+                )
 
     logger.info("worker stopped")
+
+
+def _process_event(
+    event_id,
+    worker_id: str,
+    settings,
+    policy,
+    metric_hook,
+    log_hook,
+) -> None:
+    with db_session() as session:
+        event = session.get(Event, event_id)
+        if event is None:
+            logger.warning("event missing", extra={"event_id": str(event_id)})
+            return
+
+        now = leasing.utcnow()
+        if not leasing.lease_valid(event, worker_id, now):
+            logger.info(
+                "lease not owned or expired",
+                extra={"event_id": str(event.id), "lease_owner": event.lease_owner},
+            )
+            return
+
+        destination = repo.get_destination(session, event.destination_id)
+        if destination is None:
+            _mark_missing_destination(session, event)
+            logger.error(
+                "destination missing",
+                extra={"event_id": str(event.id), "destination_id": str(event.destination_id)},
+            )
+            return
+
+        attempt_state = leasing.AttemptState(attempt_count=event.attempt_count)
+        attempt_in_flight = False
+
+        def on_attempt_start(_ctx) -> None:
+            nonlocal attempt_in_flight
+            attempt_in_flight = True
+
+        def on_attempt_end(_ctx) -> None:
+            nonlocal attempt_in_flight
+            attempt_in_flight = False
+
+        def abort_if() -> bool:
+            return _STOP.is_set() and not attempt_in_flight
+
+        def attempt() -> httpx.Response:
+            attempt_state.attempt_count += 1
+            attempt_state.last_attempt_at = leasing.utcnow()
+            return deliver.deliver_event(
+                event,
+                destination,
+                attempt_number=attempt_state.attempt_count,
+                timeout_s=settings.worker_request_timeout_s,
+            )
+
+        sleep_handler = leasing.build_defer_sleep_handler(
+            session=session,
+            event=event,
+            attempt_state=attempt_state,
+        )
+
+        outcome = policy.execute(
+            attempt,
+            on_metric=metric_hook,
+            on_log=log_hook,
+            operation=OPERATION_NAME,
+            abort_if=abort_if,
+            sleep=sleep_handler,
+            on_attempt_start=on_attempt_start,
+            on_attempt_end=on_attempt_end,
+        )
+
+        _apply_outcome(session, event, outcome, attempt_state)
+
+
+def _apply_outcome(session, event: Event, outcome, attempt_state: leasing.AttemptState) -> None:
+    if outcome.ok:
+        last_attempt_at = attempt_state.last_attempt_at or leasing.utcnow()
+        repo.mark_delivered(
+            session,
+            event,
+            attempt_count=attempt_state.attempt_count,
+            last_attempt_at=last_attempt_at,
+        )
+        logger.info(
+            "event delivered",
+            extra={"event_id": str(event.id), "attempt": attempt_state.attempt_count},
+        )
+        return
+
+    if outcome.stop_reason is StopReason.SCHEDULED:
+        logger.info(
+            "event scheduled",
+            extra={"event_id": str(event.id), "attempt": attempt_state.attempt_count},
+        )
+        return
+
+    if outcome.stop_reason is StopReason.ABORTED:
+        repo.mark_aborted(session, event)
+        logger.info("event aborted", extra={"event_id": str(event.id)})
+        return
+
+    last_attempt_at = attempt_state.last_attempt_at or event.last_attempt_at or leasing.utcnow()
+    last_error_class = outcome.last_class.name if outcome.last_class else None
+    last_error_summary = _summarize_failure(outcome)
+    terminal_stop_reason = outcome.stop_reason.value if outcome.stop_reason else None
+    repo.mark_failed(
+        session,
+        event,
+        attempt_count=attempt_state.attempt_count,
+        last_attempt_at=last_attempt_at,
+        terminal_stop_reason=terminal_stop_reason,
+        last_error_class=last_error_class,
+        last_error_summary=last_error_summary,
+    )
+    logger.warning(
+        "event failed",
+        extra={
+            "event_id": str(event.id),
+            "attempt": attempt_state.attempt_count,
+            "stop_reason": terminal_stop_reason,
+        },
+    )
+
+
+def _mark_missing_destination(session, event: Event) -> None:
+    last_attempt_at = event.last_attempt_at or leasing.utcnow()
+    repo.mark_failed(
+        session,
+        event,
+        attempt_count=event.attempt_count,
+        last_attempt_at=last_attempt_at,
+        terminal_stop_reason=None,
+        last_error_class=None,
+        last_error_summary="destination not found",
+    )
+
+
+def _summarize_failure(outcome) -> str | None:
+    summary: str | None = None
+    if outcome.last_exception is not None:
+        summary = f"{type(outcome.last_exception).__name__}: {outcome.last_exception}"
+    elif outcome.last_result is not None:
+        result = outcome.last_result
+        if isinstance(result, httpx.Response):
+            summary = f"status={result.status_code}"
+        else:
+            summary = str(result)
+
+    if summary is None:
+        return None
+    if len(summary) > MAX_ERROR_SUMMARY_CHARS:
+        summary = f"{summary[:MAX_ERROR_SUMMARY_CHARS]}..."
+    return summary
 
 
 if __name__ == "__main__":

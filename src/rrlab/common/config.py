@@ -15,6 +15,13 @@ class Settings(BaseSettings):
     breaker_failure_threshold: int = 5
     breaker_window_s: float = 60.0
     breaker_recovery_timeout_s: float = 30.0
+    worker_poll_interval_s: float = 1.0
+    worker_batch_size: int = 10
+    worker_lease_seconds: int = 30
+    worker_request_timeout_s: float = 5.0
+    worker_retry_deadline_s: float = 30.0
+    worker_retry_max_attempts: int = 6
+    worker_retry_max_unknown_attempts: int = 2
 
 
 @lru_cache
