@@ -7,7 +7,7 @@ class HttpError(RuntimeError):
     pass
 
 
-_CLIENT = httpx.Client(timeout=float(os.getenv("RRLAB_SCENARIO_HTTP_TIMEOUT_S", "30")))
+_CLIENT = httpx.Client(timeout=float(os.getenv("RRLAB_SCENARIO_HTTP_TIMEOUT_S", "120")))
 
 
 def post_json(url: str, body: dict) -> object:

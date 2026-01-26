@@ -4,7 +4,7 @@ import signal
 import socket
 import threading
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from redress import CircuitOpenError, EventName, StopReason
@@ -194,15 +194,17 @@ def _process_event(
 
 
 def _apply_outcome(session, event: Event, outcome, attempt_state: leasing.AttemptState) -> None:
+    now = leasing.utcnow()
     _record_stop_reason(session, attempt_state, outcome)
     if outcome.ok:
-        last_attempt_at = attempt_state.last_attempt_at or leasing.utcnow()
+        last_attempt_at = attempt_state.last_attempt_at or now
         repo.mark_delivered(
             session,
             event,
             attempt_count=attempt_state.attempt_count,
             last_attempt_at=last_attempt_at,
         )
+        worker_metrics.record_delivery_terminal("delivered", _delivery_latency_seconds(event, now))
         logger.info(
             "event delivered",
             extra={"event_id": str(event.id), "attempt": attempt_state.attempt_count},
@@ -221,7 +223,7 @@ def _apply_outcome(session, event: Event, outcome, attempt_state: leasing.Attemp
         logger.info("event aborted", extra={"event_id": str(event.id)})
         return
 
-    last_attempt_at = attempt_state.last_attempt_at or event.last_attempt_at or leasing.utcnow()
+    last_attempt_at = attempt_state.last_attempt_at or event.last_attempt_at or now
     last_error_class = outcome.last_class.name if outcome.last_class else None
     last_error_summary = _summarize_failure(outcome)
     terminal_stop_reason = outcome.stop_reason.value if outcome.stop_reason else None
@@ -234,6 +236,7 @@ def _apply_outcome(session, event: Event, outcome, attempt_state: leasing.Attemp
         last_error_class=last_error_class,
         last_error_summary=last_error_summary,
     )
+    worker_metrics.record_delivery_terminal("failed", _delivery_latency_seconds(event, now))
     logger.warning(
         "event failed",
         extra={
@@ -291,7 +294,8 @@ def _handle_circuit_open(
 
 
 def _mark_missing_destination(session, event: Event) -> None:
-    last_attempt_at = event.last_attempt_at or leasing.utcnow()
+    now = leasing.utcnow()
+    last_attempt_at = event.last_attempt_at or now
     repo.mark_failed(
         session,
         event,
@@ -301,6 +305,7 @@ def _mark_missing_destination(session, event: Event) -> None:
         last_error_class=None,
         last_error_summary="destination not found",
     )
+    worker_metrics.record_delivery_terminal("failed", _delivery_latency_seconds(event, now))
 
 
 def _summarize_failure(outcome) -> str | None:
@@ -319,6 +324,16 @@ def _summarize_failure(outcome) -> str | None:
     if len(summary) > MAX_ERROR_SUMMARY_CHARS:
         summary = f"{summary[:MAX_ERROR_SUMMARY_CHARS]}..."
     return summary
+
+
+def _delivery_latency_seconds(event: Event, now: datetime) -> float:
+    created_at = event.created_at
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    latency = (now - created_at).total_seconds()
+    return max(latency, 0.0)
 
 
 if __name__ == "__main__":

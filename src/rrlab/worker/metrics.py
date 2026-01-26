@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from prometheus_client import Gauge
+from prometheus_client import Counter, Gauge, Histogram
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -23,6 +23,30 @@ QUEUE_SCHEDULED_TOTAL = Gauge(
     "Scheduled events waiting on next_attempt_at.",
 )
 
+DELIVERY_TERMINAL_TOTAL = Counter(
+    "rrlab_delivery_terminal_total",
+    "Terminal delivery outcomes by status.",
+    ["status"],
+)
+
+DELIVERY_LATENCY = Histogram(
+    "rrlab_delivery_latency_seconds",
+    "Delivery latency in seconds.",
+    buckets=(0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120, 300),
+)
+
+LEASES_STUCK_TOTAL = Gauge(
+    "rrlab_leases_stuck_total",
+    "Delivering events with expired leases.",
+)
+
+LEASES_EXPIRING_SOON_TOTAL = Gauge(
+    "rrlab_leases_expiring_soon_total",
+    "Delivering events with leases expiring soon.",
+)
+
+LEASE_EXPIRING_SOON_S = 5.0
+
 QUEUE_STATUSES = (
     repo.STATUS_PENDING,
     repo.STATUS_SCHEDULED,
@@ -32,7 +56,9 @@ QUEUE_STATUSES = (
 )
 
 
-def update_queue_metrics(session: Session, now: datetime) -> None:
+def update_queue_metrics(
+    session: Session, now: datetime, *, lease_warning_s: float = LEASE_EXPIRING_SOON_S
+) -> None:
     status_counts = dict(
         session.execute(select(Event.status, func.count()).group_by(Event.status)).all()
     )
@@ -62,3 +88,33 @@ def update_queue_metrics(session: Session, now: datetime) -> None:
         )
     ).scalar_one()
     QUEUE_SCHEDULED_TOTAL.set(float(scheduled_count))
+
+    expiring_cutoff = now + timedelta(seconds=lease_warning_s)
+    stuck_count = session.execute(
+        select(func.count())
+        .select_from(Event)
+        .where(
+            Event.status == repo.STATUS_DELIVERING,
+            Event.lease_expires_at.is_not(None),
+            Event.lease_expires_at <= now,
+        )
+    ).scalar_one()
+    LEASES_STUCK_TOTAL.set(float(stuck_count))
+
+    expiring_count = session.execute(
+        select(func.count())
+        .select_from(Event)
+        .where(
+            Event.status == repo.STATUS_DELIVERING,
+            Event.lease_expires_at.is_not(None),
+            Event.lease_expires_at > now,
+            Event.lease_expires_at <= expiring_cutoff,
+        )
+    ).scalar_one()
+    LEASES_EXPIRING_SOON_TOTAL.set(float(expiring_count))
+
+
+def record_delivery_terminal(status: str, latency_s: float) -> None:
+    DELIVERY_TERMINAL_TOTAL.labels(status=status).inc()
+    if latency_s >= 0:
+        DELIVERY_LATENCY.observe(latency_s)

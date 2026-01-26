@@ -30,6 +30,24 @@ curl http://localhost:8080/health
 - proxy-api: http://localhost:8081
 - dispatcher-api: http://localhost:8080
 
+## Grafana dashboards
+
+Boot with `make up:obs`, then open http://localhost:3000.
+
+Dashboards:
+- RRLab Overview
+- RRLab Worker / Queue
+- RRLab Proxy API
+- RRLab Smoke
+
+Demo mapping:
+- `rrlab demo retry-after`: RRLab Overview (Retries, Sleep), RRLab Proxy API (Retries, Latency)
+- `rrlab demo defer` and `rrlab demo defer-crashproof`: RRLab Worker / Queue (Queue, Delivery)
+- `rrlab demo breaker`: RRLab Overview (Breaker Events), RRLab Proxy API (Request Rate, Retries)
+- `rrlab demo abort`: RRLab Worker / Queue (Leases), RRLab Overview (Stop Reasons)
+- `rrlab demo timeline`: RRLab Worker / Queue (Delivery), RRLab Overview (Stop Reasons)
+- `rrlab demo load`: RRLab Proxy API (Request Rate, Latency)
+
 ## Local development
 
 - `make lint`
