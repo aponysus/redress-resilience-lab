@@ -2,15 +2,19 @@ from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from rrlab.common.config import load_settings
 from rrlab.dispatcher_api import repo
 from rrlab.dispatcher_api.db import get_session
 
 router = APIRouter()
 SessionDep = Annotated[Session, Depends(get_session)]
+settings = load_settings()
+_downstream_client = httpx.Client(base_url=settings.downstream_base_url, timeout=10.0)
 
 
 class EventCreateRequest(BaseModel):
@@ -80,6 +84,11 @@ class AttemptResponse(BaseModel):
     summary: str | None
 
 
+class BreakerDemoRequest(BaseModel):
+    count: int = Field(default=20, ge=1, le=200)
+    fail_first_n: int = Field(default=1000, ge=0)
+
+
 @router.post("/events", response_model=EventCreateResponse)
 def create_event(
     request: EventCreateRequest,
@@ -145,6 +154,39 @@ def requeue_event(event_id: UUID, session: SessionDep) -> EventResponse:
     repo.delete_attempts(session, event_id)
     repo.requeue_event(session, event)
     return EventResponse.model_validate(event)
+
+
+@router.post("/admin/demo/breaker")
+def demo_breaker(request: BreakerDemoRequest, session: SessionDep) -> dict[str, Any]:
+    profile_payload = {
+        "name": "fail_first_n_then_ok",
+        "fail_first_n": request.fail_first_n,
+    }
+    try:
+        response = _downstream_client.post("/admin/profile", json=profile_payload)
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail="failed to set downstream profile") from exc
+
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail="failed to set downstream profile")
+
+    destination = repo.get_or_create_default_destination(session)
+    events: list[str] = []
+    for _ in range(request.count):
+        event = repo.create_event(
+            session,
+            destination=destination,
+            source="demo",
+            payload={"demo": "breaker"},
+            headers=None,
+        )
+        events.append(str(event.id))
+
+    return {
+        "downstream_profile": response.json(),
+        "count": request.count,
+        "events": events,
+    }
 
 
 def _resolve_destination(session: Session, name: str):

@@ -139,6 +139,30 @@ def update_attempt_stop_reason(
     session.flush()
 
 
+def update_last_attempt_summary(
+    session: Session,
+    *,
+    event_id: UUID,
+    summary: str,
+    redress_event: str | None = None,
+    stop_reason: str | None = None,
+) -> None:
+    record = session.execute(
+        select(Attempt)
+        .where(Attempt.event_id == event_id)
+        .order_by(Attempt.attempt.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if record is None:
+        return
+    record.summary = summary
+    if redress_event is not None:
+        record.redress_event = redress_event
+    if stop_reason is not None:
+        record.stop_reason = stop_reason
+    session.flush()
+
+
 def list_attempts(session: Session, event_id: UUID) -> list[Attempt]:
     return list(
         session.execute(

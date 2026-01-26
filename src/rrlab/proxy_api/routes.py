@@ -29,6 +29,12 @@ class ProxyDemoRequest(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
+class ProxyBreakerDemoRequest(BaseModel):
+    payload: dict[str, Any] = Field(default_factory=dict)
+    calls: int = Field(default=50, ge=1, le=200)
+    fail_first_n: int = Field(default=1000, ge=0)
+
+
 @router.post("/proxy/call")
 def proxy_call(request: ProxyCallRequest) -> dict[str, Any]:
     if request.mode != "work":
@@ -57,6 +63,47 @@ def proxy_demo_retry_after(request: ProxyDemoRequest) -> dict[str, Any]:
         "note": (
             'Look for retries in Prometheus: rrlab_redress_events_total{service="proxy-api",'
             'event="retry"}'
+        ),
+        "grafana": "http://localhost:3000",
+    }
+
+
+@router.post("/proxy/demo/breaker")
+def proxy_demo_breaker(request: ProxyBreakerDemoRequest) -> dict[str, Any]:
+    profile_response = set_profile(
+        {
+            "name": "fail_first_n_then_ok",
+            "fail_first_n": request.fail_first_n,
+        }
+    )
+    if profile_response.status_code >= 400:
+        raise HTTPException(status_code=502, detail="failed to set downstream profile")
+
+    policy = build_policy(settings)
+    summary = {"success": 0, "failed": 0, "rejected": 0}
+    for _ in range(request.calls):
+        try:
+            response = policy.call(
+                lambda: post_work(request.payload),
+                on_metric=_metric_hook,
+                on_log=_log_hook,
+                operation=OPERATION_NAME,
+            )
+            if response.status_code < 400:
+                summary["success"] += 1
+            else:
+                summary["failed"] += 1
+        except CircuitOpenError:
+            summary["rejected"] += 1
+        except RetryExhaustedError:
+            summary["failed"] += 1
+
+    return {
+        "downstream_profile": profile_response.json(),
+        "summary": summary,
+        "note": (
+            'Check Prometheus for rrlab_redress_events_total with event="circuit_opened", '
+            '"circuit_rejected", and "circuit_closed".'
         ),
         "grafana": "http://localhost:3000",
     }

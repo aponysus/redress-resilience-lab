@@ -1,7 +1,10 @@
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 
-from rrlab.proxy_api.classify import parse_retry_after
+import httpx
+from redress import ErrorClass
+
+from rrlab.proxy_api.classify import classify_result, parse_retry_after
 
 
 def test_parse_retry_after_seconds() -> None:
@@ -18,3 +21,8 @@ def test_parse_retry_after_http_date() -> None:
 
 def test_parse_retry_after_invalid() -> None:
     assert parse_retry_after("not-a-date") is None
+
+
+def test_classify_result_server_error() -> None:
+    response = httpx.Response(500)
+    assert classify_result(response) == ErrorClass.SERVER_ERROR

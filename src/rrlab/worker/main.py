@@ -4,9 +4,10 @@ import signal
 import socket
 import threading
 import time
+from datetime import timedelta
 
 import httpx
-from redress import StopReason
+from redress import CircuitOpenError, EventName, StopReason
 
 from rrlab.common.config import load_settings
 from rrlab.common.logging import configure_logging
@@ -174,16 +175,20 @@ def _process_event(
             attempt_state=attempt_state,
         )
 
-        outcome = policy.execute(
-            attempt,
-            on_metric=metric_hook,
-            on_log=log_hook,
-            operation=OPERATION_NAME,
-            abort_if=abort_if,
-            sleep=sleep_handler,
-            on_attempt_start=on_attempt_start,
-            on_attempt_end=on_attempt_end,
-        )
+        try:
+            outcome = policy.execute(
+                attempt,
+                on_metric=metric_hook,
+                on_log=log_hook,
+                operation=OPERATION_NAME,
+                abort_if=abort_if,
+                sleep=sleep_handler,
+                on_attempt_start=on_attempt_start,
+                on_attempt_end=on_attempt_end,
+            )
+        except CircuitOpenError:
+            _handle_circuit_open(session, event, attempt_state, settings)
+            return
 
         _apply_outcome(session, event, outcome, attempt_state)
 
@@ -248,6 +253,40 @@ def _record_stop_reason(session, attempt_state: leasing.AttemptState, outcome) -
         session,
         attempt_id=attempt_state.attempt_id,
         stop_reason=outcome.stop_reason.value,
+    )
+
+
+def _handle_circuit_open(
+    session,
+    event: Event,
+    attempt_state: leasing.AttemptState,
+    settings,
+) -> None:
+    now = leasing.utcnow()
+    next_attempt_at = now + timedelta(seconds=settings.breaker_recovery_timeout_s)
+    last_attempt_at = event.last_attempt_at or now
+    repo.mark_scheduled(
+        session,
+        event,
+        attempt_count=attempt_state.attempt_count,
+        last_attempt_at=last_attempt_at,
+        next_attempt_at=next_attempt_at,
+        last_error_class=event.last_error_class,
+        last_error_summary="circuit_open",
+    )
+    dispatcher_repo.update_last_attempt_summary(
+        session,
+        event_id=event.id,
+        summary="circuit_open",
+        redress_event=EventName.CIRCUIT_REJECTED.value,
+    )
+    logger.info(
+        "event scheduled due to circuit open",
+        extra={
+            "event_id": str(event.id),
+            "attempt": attempt_state.attempt_count,
+            "next_attempt_at": next_attempt_at.isoformat(),
+        },
     )
 
 

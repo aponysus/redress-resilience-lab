@@ -13,8 +13,8 @@ class Settings(BaseSettings):
     otel_exporter_otlp_insecure: bool = True
     service_name_prefix: str = "rrlab"
     breaker_failure_threshold: int = 5
-    breaker_window_s: float = 60.0
-    breaker_recovery_timeout_s: float = 30.0
+    breaker_window_s: float = 30.0
+    breaker_recovery_timeout_s: float = 15.0
     worker_poll_interval_s: float = 1.0
     worker_batch_size: int = 10
     worker_lease_seconds: int = 30
