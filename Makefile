@@ -1,4 +1,4 @@
-.PHONY: up up\:obs down logs ps lint format test
+.PHONY: up up\:obs down logs ps lint format test m05-defer-crashproof
 
 up:
 	docker compose up --build -d
@@ -23,3 +23,7 @@ format:
 
 test:
 	uv run pytest -q -vv
+
+m05-defer-crashproof:
+	docker compose up -d --build worker
+	./scripts/m05_defer_crashproof.sh
