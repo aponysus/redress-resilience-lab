@@ -1,0 +1,610 @@
+{
+  "uid": "rrlab-tour",
+  "title": "RRLab Tour",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "2s",
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "scenario",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "refresh": 2,
+        "query": "label_values(rrlab_demo_active{demo!=\"breaker\"}, demo)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "mode",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "refresh": 2,
+        "query": "label_values(rrlab_demo_active, mode)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "service",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "refresh": 2,
+        "query": "label_values(rrlab_redress_events_total, service)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": ".*"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 7,
+      "title": "Demo Runs (Latest per Mode)",
+      "type": "state-timeline",
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "expr": "(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"} == 1) and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"})))",
+          "legendFormat": "{{demo}} {{mode}} {{run_id}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "mergeValues": false,
+        "showValue": "never",
+        "alignValue": "left"
+      }
+    },
+    {
+      "id": 11,
+      "title": "Demo Phases (Latest per Mode)",
+      "type": "state-timeline",
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "expr": "(rrlab_demo_phase{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"} == 1) and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"})))",
+          "legendFormat": "{{phase}} {{mode}} {{run_id}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "mergeValues": false,
+        "showValue": "never",
+        "alignValue": "left"
+      }
+    },
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Success Count (Latest Run)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 4,
+        "x": 0,
+        "y": 6
+      },
+      "targets": [
+        {
+          "expr": "sum by (mode) (rrlab_demo_summary_success{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"} and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))",
+          "legendFormat": "{{mode}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Downstream Calls (Latest Run)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 4,
+        "x": 4,
+        "y": 6
+      },
+      "targets": [
+        {
+          "expr": "sum by (mode) (rrlab_demo_summary_downstream_calls{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"} and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))",
+          "legendFormat": "{{mode}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 9,
+      "title": "Calls per Success (Latest Run)",
+      "type": "stat",
+      "gridPos": {
+        "h": 6,
+        "w": 4,
+        "x": 8,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (mode) (rrlab_demo_summary_downstream_calls{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"} and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))) / clamp_min(sum by (mode) (rrlab_demo_summary_success{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"} and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))), 1)",
+          "legendFormat": "{{mode}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 10,
+      "title": "429s per Success (Latest Run)",
+      "type": "stat",
+      "gridPos": {
+        "h": 6,
+        "w": 4,
+        "x": 12,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum by (mode) (rrlab_demo_summary_downstream_429{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"} and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))) / clamp_min(sum by (mode) (rrlab_demo_summary_success{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"} and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))), 1)",
+          "legendFormat": "{{mode}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Retries (Latest Run)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 4,
+        "x": 16,
+        "y": 6
+      },
+      "targets": [
+        {
+          "expr": "sum by (mode) (rrlab_demo_summary_retries{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"} and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))",
+          "legendFormat": "{{mode}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Breaker Rejects (Latest Run)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 4,
+        "x": 20,
+        "y": 6
+      },
+      "targets": [
+        {
+          "expr": "sum by (mode) (rrlab_demo_summary_circuit_rejects{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"} and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))",
+          "legendFormat": "{{mode}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "title": "Demo Help",
+      "type": "text",
+      "gridPos": {
+        "h": 3,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Tour panels scope to the latest run per mode using run_id.\n- Select a single scenario for honest stats.\n- breaker: set service=proxy-api, watch call/failure/reject rates + latency p95.\n- retry-after: watch 429 rate + sleep p95 (redress ~= Retry-After).\n- defer-crashproof: set service=worker, watch due vs scheduled on Worker dashboard."
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Downstream Call Rate (Latest Run)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "targets": [
+        {
+          "expr": "sum by (mode) (rate(rrlab_downstream_calls_total{scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\"}[10s]) and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))",
+          "legendFormat": "{{mode}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Downstream Failure Rate (Latest Run)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "targets": [
+        {
+          "expr": "sum by (mode) (rate(rrlab_downstream_calls_total{scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\",status_code=~\"5..|exception|0\"}[10s]) and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))",
+          "legendFormat": "{{mode}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Breaker Reject Rate (Latest Run)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 22
+      },
+      "targets": [
+        {
+          "expr": "sum by (mode) (rate(rrlab_redress_events_total{event=\"circuit_rejected\",scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\"}[10s]) and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))",
+          "legendFormat": "{{mode}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Proxy Latency p95 (Latest Run)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 22
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, mode) (rate(rrlab_http_request_duration_seconds_bucket{service=\"proxy-api\",scenario=~\"$scenario\",mode=~\"$mode\"}[5m]) and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"})))))",
+          "legendFormat": "p95 {{mode}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Sleep p95 by Mode (Latest Run)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 29
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, mode) (rate(rrlab_redress_sleep_seconds_bucket{scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\"}[5m]) and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"})))))",
+          "legendFormat": "p95 {{mode}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "429 Rate by Mode (Latest Run)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 29
+      },
+      "targets": [
+        {
+          "expr": "sum by (mode) (rate(rrlab_downstream_calls_total{status_code=\"429\",scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\"}[1m]) and on(mode, run_id) topk by (mode) (1, max by (mode, run_id) (timestamp(rrlab_demo_active{service=\"dispatcher-api\",demo=~\"$scenario\",mode=~\"$mode\"}))))",
+          "legendFormat": "{{mode}} 429",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    }
+  ]
+}

@@ -3,10 +3,68 @@
   "title": "RRLab Proxy API",
   "schemaVersion": 39,
   "version": 1,
-  "refresh": "5s",
+  "refresh": "2s",
   "time": {
-    "from": "now-15m",
+    "from": "now-5m",
     "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "scenario",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "refresh": 2,
+        "query": "label_values(rrlab_redress_events_total, scenario)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "mode",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "refresh": 2,
+        "query": "label_values(rrlab_redress_events_total, mode)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "service",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "refresh": 2,
+        "query": "label_values(rrlab_redress_events_total, service)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": ".*"
+        }
+      }
+    ]
   },
   "panels": [
     {
@@ -25,11 +83,25 @@
       },
       "targets": [
         {
-          "expr": "sum by (service) (rate(rrlab_http_requests_total{service=\"proxy-api\"}[1m]))",
+          "expr": "sum by (service) (rate(rrlab_http_requests_total{service=~\"$service\"}[1m]))",
           "legendFormat": "{{service}}",
           "refId": "A"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     },
     {
       "id": 2,
@@ -47,16 +119,30 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(rrlab_http_request_duration_seconds_bucket{service=\"proxy-api\"}[5m])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(rrlab_http_request_duration_seconds_bucket{service=~\"$service\"}[5m])))",
           "legendFormat": "p50",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(rrlab_http_request_duration_seconds_bucket{service=\"proxy-api\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(rrlab_http_request_duration_seconds_bucket{service=~\"$service\"}[5m])))",
           "legendFormat": "p95",
           "refId": "B"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     },
     {
       "id": 3,
@@ -74,11 +160,25 @@
       },
       "targets": [
         {
-          "expr": "sum by (class) (rate(rrlab_redress_events_total{service=\"proxy-api\",event=\"retry\"}[5m]))",
+          "expr": "sum by (class) (rate(rrlab_redress_events_total{event=\"retry\",scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\"}[5m]))",
           "legendFormat": "{{class}}",
           "refId": "A"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     }
   ]
 }

@@ -25,8 +25,15 @@ def claim_due_events(
     worker_id: str,
     lease_seconds: int,
 ) -> list[Event]:
-    due_filter = and_(
+    reclaimable_status = or_(
         Event.status.in_(DUE_STATUSES),
+        and_(
+            Event.status == STATUS_DELIVERING,
+            or_(Event.lease_expires_at.is_(None), Event.lease_expires_at <= now),
+        ),
+    )
+    due_filter = and_(
+        reclaimable_status,
         or_(Event.next_attempt_at.is_(None), Event.next_attempt_at <= now),
         Event.available_at <= now,
         or_(Event.lease_expires_at.is_(None), Event.lease_expires_at <= now),

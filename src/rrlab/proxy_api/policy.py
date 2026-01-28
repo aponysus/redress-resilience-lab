@@ -16,6 +16,9 @@ def build_policy(settings: Settings) -> Policy:
             ErrorClass.TRANSIENT: decorrelated_jitter(base_s=0.2, max_s=3.0),
             ErrorClass.UNKNOWN: decorrelated_jitter(base_s=0.2, max_s=3.0),
         },
+        deadline_s=settings.proxy_retry_deadline_s,
+        max_attempts=settings.proxy_retry_max_attempts,
+        max_unknown_attempts=settings.proxy_retry_max_unknown_attempts,
     )
 
     return Policy(retry=retry, circuit_breaker=_get_breaker(settings))

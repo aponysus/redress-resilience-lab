@@ -1,4 +1,5 @@
 import asyncio
+import math
 import time
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -41,11 +42,11 @@ async def reset_profile_state() -> dict[str, Any]:
 async def work(payload: dict[str, Any] | None = None) -> Response:
     del payload
     start = time.perf_counter()
-    profile, _total_count, profile_count = await record_work_request()
+    profile, _total_count, profile_count, profile_set_at = await record_work_request()
     status_code = 500
 
     try:
-        response = await _build_work_response(profile, profile_count)
+        response = await _build_work_response(profile, profile_count, profile_set_at)
         status_code = response.status_code
         return response
     finally:
@@ -58,20 +59,40 @@ async def health() -> dict[str, Any]:
     return {"ok": True, "service": "downstream-sim"}
 
 
-def _retry_after_value(profile: BehaviorProfile) -> str:
+def _retry_after_value(profile: BehaviorProfile, *, deadline: datetime | None = None) -> str:
     if profile.retry_after_mode == "http_date":
-        target = datetime.now(timezone.utc) + timedelta(seconds=profile.retry_after_seconds)
+        target = deadline or (
+            datetime.now(timezone.utc) + timedelta(seconds=profile.retry_after_seconds)
+        )
         return format_datetime(target, usegmt=True)
-    return str(profile.retry_after_seconds)
+    if deadline is None:
+        return str(profile.retry_after_seconds)
+    remaining_s = (deadline - datetime.now(timezone.utc)).total_seconds()
+    if remaining_s <= 0:
+        return "0"
+    return str(int(math.ceil(remaining_s)))
 
 
-async def _build_work_response(profile: BehaviorProfile, profile_count: int):
+async def _build_work_response(
+    profile: BehaviorProfile, profile_count: int, profile_set_at: datetime
+):
     if profile.name == "ok":
         return JSONResponse({"ok": True, "profile": profile.name}, status_code=200)
 
     if profile.name == "rate_limit":
         if profile_count <= 2:
             headers = {"Retry-After": _retry_after_value(profile)}
+            return JSONResponse(
+                {"ok": False, "profile": profile.name},
+                status_code=429,
+                headers=headers,
+            )
+        return JSONResponse({"ok": True, "profile": profile.name}, status_code=200)
+
+    if profile.name == "rate_limit_window":
+        deadline = profile_set_at + timedelta(seconds=profile.retry_after_seconds)
+        if datetime.now(timezone.utc) < deadline:
+            headers = {"Retry-After": _retry_after_value(profile, deadline=deadline)}
             return JSONResponse(
                 {"ok": False, "profile": profile.name},
                 status_code=429,

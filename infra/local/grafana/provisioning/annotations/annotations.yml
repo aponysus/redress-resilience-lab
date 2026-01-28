@@ -1,0 +1,10 @@
+apiVersion: 1
+
+annotations:
+  - name: Demo Runs
+    datasource: prometheus
+    enable: true
+    iconColor: "rgba(255, 99, 71, 1)"
+    query: "changes(rrlab_demo_active[1m]) > 0"
+    textFormat: "demo={{demo}} mode={{mode}}"
+    titleFormat: "RRLab demo"

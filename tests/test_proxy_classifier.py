@@ -11,6 +11,10 @@ def test_parse_retry_after_seconds() -> None:
     assert parse_retry_after("7") == 7.0
 
 
+def test_parse_retry_after_float_seconds() -> None:
+    assert parse_retry_after("2.5") == 2.5
+
+
 def test_parse_retry_after_http_date() -> None:
     target = datetime.now(timezone.utc) + timedelta(seconds=60)
     header = format_datetime(target, usegmt=True)

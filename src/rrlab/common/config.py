@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     breaker_failure_threshold: int = 5
     breaker_window_s: float = 30.0
     breaker_recovery_timeout_s: float = 15.0
+    proxy_retry_deadline_s: float = 20.0
+    proxy_retry_max_attempts: int = 4
+    proxy_retry_max_unknown_attempts: int = 2
+    worker_sleep_mode: str = "defer"
     worker_poll_interval_s: float = 1.0
     worker_batch_size: int = 10
     worker_lease_seconds: int = 30

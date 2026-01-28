@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -6,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 ProfileName = Literal[
     "ok",
     "rate_limit",
+    "rate_limit_window",
     "flaky_500",
     "timeout",
     "disconnect",
@@ -39,6 +41,7 @@ _state_lock: asyncio.Lock | None = None
 _profile = BehaviorProfile()
 _requests_seen = 0
 _profile_requests: dict[str, int] = {}
+_profile_set_at = datetime.now(timezone.utc)
 
 
 def _get_lock() -> asyncio.Lock:
@@ -63,26 +66,30 @@ async def get_state() -> BehaviorState:
 
 async def set_profile(profile: BehaviorProfile) -> BehaviorState:
     global _profile
+    global _profile_set_at
     async with _get_lock():
         _profile = profile
         _profile_requests[profile.name] = 0
+        _profile_set_at = datetime.now(timezone.utc)
         return _build_state_snapshot()
 
 
 async def reset_state() -> BehaviorState:
     global _requests_seen
+    global _profile_set_at
     async with _get_lock():
         _requests_seen = 0
         for name in list(_profile_requests.keys()):
             _profile_requests[name] = 0
+        _profile_set_at = datetime.now(timezone.utc)
         return _build_state_snapshot()
 
 
-async def record_work_request() -> tuple[BehaviorProfile, int, int]:
+async def record_work_request() -> tuple[BehaviorProfile, int, int, datetime]:
     global _requests_seen
     async with _get_lock():
         _requests_seen += 1
         profile = _profile
         profile_count = _profile_requests.get(profile.name, 0) + 1
         _profile_requests[profile.name] = profile_count
-        return profile.model_copy(), _requests_seen, profile_count
+        return profile.model_copy(), _requests_seen, profile_count, _profile_set_at

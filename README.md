@@ -1,8 +1,9 @@
 # Redress Resilience Lab
 
-This repo is a reference stack for demonstrating redress v1.1.0 in a request proxy path and a durable worker path.
+This repo is a reference stack for demonstrating redress v1.1.0 in a request
+proxy path and a durable worker path.
 
-## Quickstart
+## 5-minute quickstart
 
 1) Copy env defaults:
 
@@ -16,13 +17,41 @@ cp .env.example .env
 make up
 ```
 
-3) Check health endpoints:
+`make up` runs database migrations automatically.
+
+3) (Optional) Boot observability stack:
+
+```
+make up:obs
+```
+
+4) Check health endpoints:
 
 ```
 curl http://localhost:8082/health
 curl http://localhost:8081/health
 curl http://localhost:8080/health
 ```
+
+5) Run a demo:
+
+```
+uv run rrlab demo retry-after
+```
+
+6) Open Grafana:
+
+```
+http://localhost:3000
+```
+
+## Docs
+
+- Tour: docs/tour.md
+- Architecture: docs/architecture.md
+- Demos index: docs/demos.md
+- Dashboards: docs/dashboards.md
+- Troubleshooting: docs/troubleshooting.md
 
 ## Services
 
@@ -35,18 +64,11 @@ curl http://localhost:8080/health
 Boot with `make up:obs`, then open http://localhost:3000.
 
 Dashboards:
+- RRLab Tour
+- RRLab Decisions
 - RRLab Overview
 - RRLab Worker / Queue
 - RRLab Proxy API
-- RRLab Smoke
-
-Demo mapping:
-- `rrlab demo retry-after`: RRLab Overview (Retries, Sleep), RRLab Proxy API (Retries, Latency)
-- `rrlab demo defer` and `rrlab demo defer-crashproof`: RRLab Worker / Queue (Queue, Delivery)
-- `rrlab demo breaker`: RRLab Overview (Breaker Events), RRLab Proxy API (Request Rate, Retries)
-- `rrlab demo abort`: RRLab Worker / Queue (Leases), RRLab Overview (Stop Reasons)
-- `rrlab demo timeline`: RRLab Worker / Queue (Delivery), RRLab Overview (Stop Reasons)
-- `rrlab demo load`: RRLab Proxy API (Request Rate, Latency)
 
 ## Local development
 

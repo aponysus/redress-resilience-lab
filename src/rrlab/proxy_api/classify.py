@@ -14,9 +14,9 @@ def parse_retry_after(value: str | None) -> float | None:
     if not text:
         return None
 
-    if text.isdigit():
-        seconds = int(text)
-    else:
+    try:
+        seconds = float(text)
+    except ValueError:
         try:
             parsed = parsedate_to_datetime(text)
         except (TypeError, ValueError):
@@ -26,7 +26,7 @@ def parse_retry_after(value: str | None) -> float | None:
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         delta = (parsed - datetime.now(timezone.utc)).total_seconds()
-        seconds = int(delta) if delta > 0 else 0
+        seconds = delta if delta > 0 else 0
 
     return float(min(max(seconds, 0), MAX_RETRY_AFTER_S))
 

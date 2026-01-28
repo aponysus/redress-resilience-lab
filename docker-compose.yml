@@ -48,11 +48,14 @@ services:
     build: .
     command: python -m rrlab.worker.main
     env_file: .env
+    environment:
+      RRLAB_WORKER_SLEEP_MODE: ${RRLAB_WORKER_SLEEP_MODE:-defer}
+      RRLAB_WORKER_LEASE_SECONDS: ${RRLAB_WORKER_LEASE_SECONDS:-30}
     depends_on:
       postgres:
         condition: service_healthy
-    expose:
-      - "9100"
+    ports:
+      - "9100:9100"
 
   prometheus:
     image: prom/prometheus:v2.53.0
@@ -74,6 +77,7 @@ services:
     volumes:
       - ./infra/local/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./infra/local/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./infra/local/grafana/provisioning/annotations:/etc/grafana/provisioning/annotations:ro
       - ./infra/local/grafana/dashboards:/var/lib/grafana/dashboards:ro
 
   tempo:

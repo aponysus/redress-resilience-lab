@@ -3,10 +3,68 @@
   "title": "RRLab Overview",
   "schemaVersion": 39,
   "version": 1,
-  "refresh": "5s",
+  "refresh": "2s",
   "time": {
-    "from": "now-15m",
+    "from": "now-5m",
     "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "scenario",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "refresh": 2,
+        "query": "label_values(rrlab_redress_events_total, scenario)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "mode",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "refresh": 2,
+        "query": "label_values(rrlab_redress_events_total, mode)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": ".*"
+        }
+      },
+      {
+        "name": "service",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "refresh": 2,
+        "query": "label_values(rrlab_redress_events_total, service)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": ".*"
+        }
+      }
+    ]
   },
   "panels": [
     {
@@ -25,11 +83,36 @@
       },
       "targets": [
         {
-          "expr": "sum by (service, event) (rate(rrlab_redress_events_total[1m]))",
+          "expr": "sum by (service, event) (rate(rrlab_redress_events_total{scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\"}[1m]))",
           "legendFormat": "{{service}} / {{event}}",
           "refId": "A"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     },
     {
       "id": 2,
@@ -47,11 +130,36 @@
       },
       "targets": [
         {
-          "expr": "sum by (service, stop_reason) (increase(rrlab_redress_events_total{stop_reason!=\"none\"}[10m]))",
+          "expr": "sum by (service, stop_reason) (rate(rrlab_redress_events_total{stop_reason!=\"none\",scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\"}[1m]))",
           "legendFormat": "{{service}} / {{stop_reason}}",
           "refId": "A"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     },
     {
       "id": 3,
@@ -69,11 +177,25 @@
       },
       "targets": [
         {
-          "expr": "sum by (class) (rate(rrlab_redress_events_total{event=\"retry\"}[5m]))",
+          "expr": "sum by (class) (rate(rrlab_redress_events_total{event=\"retry\",scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\"}[5m]))",
           "legendFormat": "{{class}}",
           "refId": "A"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     },
     {
       "id": 4,
@@ -91,16 +213,41 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum by (le, class) (rate(rrlab_redress_sleep_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.50, sum by (le, class) (rate(rrlab_redress_sleep_seconds_bucket{scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\"}[5m])))",
           "legendFormat": "p50 {{class}}",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum by (le, class) (rate(rrlab_redress_sleep_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, class) (rate(rrlab_redress_sleep_seconds_bucket{scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\"}[5m])))",
           "legendFormat": "p95 {{class}}",
           "refId": "B"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     },
     {
       "id": 5,
@@ -118,11 +265,25 @@
       },
       "targets": [
         {
-          "expr": "sum by (service, event) (rate(rrlab_redress_events_total{event=~\"circuit_.*\"}[1m]))",
+          "expr": "sum by (service, event) (rate(rrlab_redress_events_total{event=~\"circuit_.*\",scenario=~\"$scenario\",mode=~\"$mode\",service=~\"$service\"}[1m]))",
           "legendFormat": "{{service}} / {{event}}",
           "refId": "A"
         }
-      ]
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     }
   ]
 }

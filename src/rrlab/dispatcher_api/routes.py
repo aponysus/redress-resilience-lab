@@ -8,6 +8,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from rrlab.common.config import load_settings
+from rrlab.common.metrics import (
+    record_demo_active,
+    record_demo_phase,
+    record_demo_run,
+    record_demo_summary,
+)
 from rrlab.dispatcher_api import repo
 from rrlab.dispatcher_api.db import get_session
 
@@ -87,6 +93,39 @@ class AttemptResponse(BaseModel):
 class BreakerDemoRequest(BaseModel):
     count: int = Field(default=20, ge=1, le=200)
     fail_first_n: int = Field(default=1000, ge=0)
+    run_id: str | None = None
+
+
+class DemoStartRequest(BaseModel):
+    demo: str
+    mode: str = "redress"
+    run_id: str
+
+
+class DemoStopRequest(BaseModel):
+    demo: str
+    mode: str = "redress"
+    run_id: str
+
+
+class DemoPhaseRequest(BaseModel):
+    demo: str
+    mode: str = "redress"
+    run_id: str
+    phase: str
+    active: bool = True
+
+
+class DemoSummaryRequest(BaseModel):
+    demo: str
+    mode: str = "redress"
+    run_id: str
+    success_count: float = 0.0
+    downstream_calls: float = 0.0
+    downstream_429: float = 0.0
+    retries: float = 0.0
+    circuit_rejects: float = 0.0
+    duration_s: float = 0.0
 
 
 @router.post("/events", response_model=EventCreateResponse)
@@ -173,11 +212,14 @@ def demo_breaker(request: BreakerDemoRequest, session: SessionDep) -> dict[str, 
     destination = repo.get_or_create_default_destination(session)
     events: list[str] = []
     for _ in range(request.count):
+        payload: dict[str, Any] = {"demo": "breaker"}
+        if request.run_id:
+            payload["run_id"] = request.run_id
         event = repo.create_event(
             session,
             destination=destination,
             source="demo",
-            payload={"demo": "breaker"},
+            payload=payload,
             headers=None,
         )
         events.append(str(event.id))
@@ -187,6 +229,49 @@ def demo_breaker(request: BreakerDemoRequest, session: SessionDep) -> dict[str, 
         "count": request.count,
         "events": events,
     }
+
+
+@router.post("/admin/demo/start")
+def demo_start(request: DemoStartRequest) -> dict[str, Any]:
+    record_demo_run("dispatcher-api", request.demo, request.mode, request.run_id)
+    record_demo_active("dispatcher-api", request.demo, request.mode, request.run_id, active=True)
+    return {"ok": True}
+
+
+@router.post("/admin/demo/stop")
+def demo_stop(request: DemoStopRequest) -> dict[str, Any]:
+    record_demo_active("dispatcher-api", request.demo, request.mode, request.run_id, active=False)
+    return {"ok": True}
+
+
+@router.post("/admin/demo/phase")
+def demo_phase(request: DemoPhaseRequest) -> dict[str, Any]:
+    record_demo_phase(
+        "dispatcher-api",
+        request.demo,
+        request.mode,
+        request.run_id,
+        request.phase,
+        active=request.active,
+    )
+    return {"ok": True}
+
+
+@router.post("/admin/demo/summary")
+def demo_summary(request: DemoSummaryRequest) -> dict[str, Any]:
+    record_demo_summary(
+        "dispatcher-api",
+        request.demo,
+        request.mode,
+        request.run_id,
+        success_count=request.success_count,
+        downstream_calls=request.downstream_calls,
+        downstream_429=request.downstream_429,
+        retries=request.retries,
+        circuit_rejects=request.circuit_rejects,
+        duration_s=request.duration_s,
+    )
+    return {"ok": True}
 
 
 def _resolve_destination(session: Session, name: str):

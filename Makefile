@@ -1,10 +1,12 @@
-.PHONY: up up\:obs down logs ps lint format test m05-defer-crashproof demo
+.PHONY: up up\:obs down logs ps lint format test m05-defer-crashproof demo migrate
 
 up:
 	docker compose up --build -d
+	$(MAKE) migrate
 
 up\:obs:
 	docker compose --profile obs up --build -d
+	$(MAKE) migrate
 
 down:
 	docker compose down -v
@@ -25,8 +27,10 @@ test:
 	uv run pytest -q -vv
 
 m05-defer-crashproof:
-	docker compose up -d --build worker
-	./scripts/m05_defer_crashproof.sh
+	uv run rrlab demo defer-crashproof --mode compare
+
+migrate:
+	./scripts/migrate.sh
 
 demo:
 	uv run rrlab demo $(if $(NAME),$(NAME),$(word 2,$(MAKECMDGOALS)))

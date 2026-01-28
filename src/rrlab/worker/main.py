@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
+from opentelemetry import trace
 from redress import CircuitOpenError, EventName, StopReason
 
 from rrlab.common.config import load_settings
@@ -14,7 +15,10 @@ from rrlab.common.logging import configure_logging
 from rrlab.common.metrics import (
     make_redress_log_hook,
     make_redress_metric_hook,
+    record_downstream_call,
     start_metrics_server,
+    wrap_redress_log_hook,
+    wrap_redress_metric_hook,
 )
 from rrlab.common.tracing import (
     build_service_name,
@@ -24,19 +28,10 @@ from rrlab.common.tracing import (
 from rrlab.dispatcher_api import repo as dispatcher_repo
 from rrlab.dispatcher_api.db import db_session
 from rrlab.dispatcher_api.models import Event
-from rrlab.worker import (
-    attempts as worker_attempts,
-)
-from rrlab.worker import (
-    leasing,
-    repo,
-)
-from rrlab.worker import (
-    metrics as worker_metrics,
-)
-from rrlab.worker import (
-    policy as worker_policy,
-)
+from rrlab.worker import attempts as worker_attempts
+from rrlab.worker import leasing, repo
+from rrlab.worker import metrics as worker_metrics
+from rrlab.worker import policy as worker_policy
 
 logger = logging.getLogger(__name__)
 
@@ -75,8 +70,8 @@ def main() -> None:
 
     policy = worker_policy.build_policy(settings)
     worker_id = _build_worker_id()
-    metric_hook = make_redress_metric_hook(SERVICE_NAME)
-    log_hook = make_redress_log_hook(SERVICE_NAME)
+    base_metric_hook = make_redress_metric_hook(SERVICE_NAME)
+    base_log_hook = make_redress_log_hook(SERVICE_NAME)
 
     logger.info("worker started", extra={"worker_id": worker_id})
     while not _STOP.is_set():
@@ -103,8 +98,8 @@ def main() -> None:
                     worker_id,
                     settings,
                     policy,
-                    metric_hook,
-                    log_hook,
+                    base_metric_hook,
+                    base_log_hook,
                 )
             except Exception:
                 logger.exception(
@@ -120,8 +115,8 @@ def _process_event(
     worker_id: str,
     settings,
     policy,
-    metric_hook,
-    log_hook,
+    base_metric_hook,
+    base_log_hook,
 ) -> None:
     with db_session() as session:
         event = session.get(Event, event_id)
@@ -146,6 +141,20 @@ def _process_event(
             )
             return
 
+        scenario = _extract_scenario(event.payload)
+        run_id = _extract_run_id(event.payload)
+        mode = _worker_mode(settings.worker_sleep_mode)
+        _set_span_attributes(scenario=scenario, mode=mode, event_id=str(event.id), run_id=run_id)
+
+        metric_hook = wrap_redress_metric_hook(
+            base_metric_hook,
+            {"scenario": scenario, "mode": mode, "run_id": run_id},
+        )
+        log_hook = wrap_redress_log_hook(
+            base_log_hook,
+            {"scenario": scenario, "mode": mode, "run_id": run_id, "event_id": str(event.id)},
+        )
+
         attempt_state = leasing.AttemptState(attempt_count=event.attempt_count)
         attempt_in_flight = False
 
@@ -161,19 +170,37 @@ def _process_event(
             return _STOP.is_set() and not attempt_in_flight
 
         def attempt() -> httpx.Response:
-            return worker_attempts.run_delivery_attempt(
-                session,
-                event,
-                destination,
-                attempt_state,
-                timeout_s=settings.worker_request_timeout_s,
-            )
+            try:
+                response = worker_attempts.run_delivery_attempt(
+                    session,
+                    event,
+                    destination,
+                    attempt_state,
+                    timeout_s=settings.worker_request_timeout_s,
+                )
+            except Exception:  # noqa: BLE001 - re-raised for policy handling
+                record_downstream_call(SERVICE_NAME, scenario, mode, run_id, "exception")
+                raise
+            record_downstream_call(SERVICE_NAME, scenario, mode, run_id, response.status_code)
+            return response
 
-        sleep_handler = leasing.build_defer_sleep_handler(
-            session=session,
-            event=event,
-            attempt_state=attempt_state,
-        )
+        sleep_handler = None
+        if settings.worker_sleep_mode == "defer":
+            sleep_handler = leasing.build_defer_sleep_handler(
+                session=session,
+                event=event,
+                attempt_state=attempt_state,
+            )
+        elif settings.worker_sleep_mode != "inline":
+            logger.warning(
+                "unknown worker sleep mode; defaulting to defer",
+                extra={"sleep_mode": settings.worker_sleep_mode},
+            )
+            sleep_handler = leasing.build_defer_sleep_handler(
+                session=session,
+                event=event,
+                attempt_state=attempt_state,
+            )
 
         try:
             outcome = policy.execute(
@@ -311,13 +338,13 @@ def _mark_missing_destination(session, event: Event) -> None:
 def _summarize_failure(outcome) -> str | None:
     summary: str | None = None
     if outcome.last_exception is not None:
-        summary = f"{type(outcome.last_exception).__name__}: {outcome.last_exception}"
+        summary = type(outcome.last_exception).__name__
     elif outcome.last_result is not None:
         result = outcome.last_result
         if isinstance(result, httpx.Response):
             summary = f"status={result.status_code}"
         else:
-            summary = str(result)
+            summary = type(result).__name__
 
     if summary is None:
         return None
@@ -334,6 +361,39 @@ def _delivery_latency_seconds(event: Event, now: datetime) -> float:
         now = now.replace(tzinfo=timezone.utc)
     latency = (now - created_at).total_seconds()
     return max(latency, 0.0)
+
+
+def _extract_scenario(payload) -> str:
+    if isinstance(payload, dict):
+        value = payload.get("demo")
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return "manual"
+
+
+def _extract_run_id(payload) -> str | None:
+    if isinstance(payload, dict):
+        value = payload.get("run_id")
+        if isinstance(value, str):
+            text = value.strip()
+            if text:
+                return text
+    return None
+
+
+def _worker_mode(sleep_mode: str) -> str:
+    return "naive" if sleep_mode == "inline" else "redress"
+
+
+def _set_span_attributes(*, scenario: str, mode: str, event_id: str, run_id: str | None) -> None:
+    span = trace.get_current_span()
+    if span is None or not span.is_recording():
+        return
+    span.set_attribute("rrlab.scenario", scenario)
+    span.set_attribute("rrlab.mode", mode)
+    span.set_attribute("rrlab.event_id", event_id)
+    if run_id:
+        span.set_attribute("rrlab.run_id", run_id)
 
 
 if __name__ == "__main__":
